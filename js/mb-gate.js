@@ -113,12 +113,55 @@ MB.gate = (() => {
     });
   }
 
+  // 동기화 비밀번호 입력 (2026-12-18) — 서버 함수 mb_check로 바로 확인
+  // "나중에"를 누르면 이번에는 예전 방식으로 열리고, 다음 방문 때 다시 물어본다
+  function askSyncKey(creds) {
+    return new Promise((resolve) => {
+      const el = overlay(`
+        <h2>🔐 동기화 비밀번호</h2>
+        <p>가계부 데이터를 지키기 위해 동기화 비밀번호가 추가됐어요.<br>
+           앱 설정에 넣은 것과 같은 비밀번호를 입력하세요. 이 기기에는 한 번만 입력하면 됩니다.</p>
+        <input id="mb-sync" type="password" placeholder="동기화 비밀번호" autocomplete="off">
+        <button id="mb-enter">확인</button>
+        <button id="mb-later" type="button">나중에</button>
+        <div class="mb-gate-error" id="mb-err">비밀번호가 맞지 않거나 연결이 안 돼요.</div>
+      `);
+      const tryEnter = async () => {
+        const sync = el.querySelector('#mb-sync').value.trim();
+        if (!sync) return;
+        try {
+          const client = window.supabase.createClient(creds.url, creds.key);
+          const { error } = await client.rpc('mb_check', { p_key: sync });
+          if (error) throw error;
+          const next = { ...creds, sync };
+          save(next);
+          el.remove();
+          resolve(next);
+        } catch {
+          el.querySelector('#mb-err').style.display = 'block';
+        }
+      };
+      el.querySelector('#mb-enter').addEventListener('click', tryEnter);
+      el.querySelector('#mb-sync').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') tryEnter();
+      });
+      el.querySelector('#mb-later').addEventListener('click', () => {
+        el.remove();
+        resolve(creds);
+      });
+    });
+  }
+
   // 진입점 — 접속정보를 확보해서 반환
   async function init() {
-    const saved = savedCreds();
-    if (saved) return saved;
-    if (MB.config.encryptedCreds) return askCode(MB.config.encryptedCreds);
-    return askManual();
+    let creds = savedCreds();
+    if (!creds) {
+      creds = MB.config.encryptedCreds
+        ? await askCode(MB.config.encryptedCreds)
+        : await askManual();
+    }
+    if (!creds.sync) creds = await askSyncKey(creds);
+    return creds;
   }
 
   function reset() {

@@ -51,6 +51,10 @@
 - 앱이 **멤버별 전체 미러링(delete→insert)** 으로 업로드하므로 **홈페이지는 조회 전용**.
   웹에서 입력 기능을 만들려면 member_id를 `"이름@web"` 식으로 분리해야 앱 동기화에 안 지워짐
 - 멤버 목록은 하드코딩 금지 — `MB.api.fetchMembers()`로 DB에서 자동 인식
+- **동기화 비밀번호 방식 (2026-12-18)**: 게이트가 가족 코드 다음에 '동기화 비밀번호'를 한 번 묻고 서버 `mb_check`로 확인 후
+  localStorage 접속정보에 `sync`로 저장. `sync`가 있으면 MB.db.rpc()로 서버 함수(mb_transactions · mb_members ·
+  mb_last_synced · mb_invest_trades · mb_tax_*)만 사용, 없으면 예전 방식(테이블 직접). "나중에"를 누르면 예전 방식으로 열림.
+  서버 SQL과 공개 접근 차단 순서는 앱 저장소 `D:\dev\money_book\docs\supabase_sync_rpc.sql` · `supabase_sync_lockdown.sql` 참고
 
 ## 로컬 확인 방법
 - 서버: `C:\flutter\bin\dart.bat tools/serve.dart D:\dev\money_book_web` → http://127.0.0.1:8787

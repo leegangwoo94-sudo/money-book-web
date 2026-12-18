@@ -30,6 +30,7 @@ MB.pf = (() => {
 
   // ── 클라우드 조회 ──────────────────────────────────────────
   async function fetchTrades(member = null) {
+    if (MB.db.useRpc) return MB.db.rpc('mb_invest_trades', { p_member: member });
     let q = MB.db.client.from(TABLE).select('*')
       .order('date', { ascending: true })
       .order('local_id', { ascending: true });
@@ -40,12 +41,17 @@ MB.pf = (() => {
   }
 
   async function fetchMembers() {
+    if (MB.db.useRpc) return MB.db.rpc('mb_members', { p_source: TABLE });
     const { data, error } = await MB.db.client.from(TABLE).select('member_id');
     if (error) throw error;
     return [...new Set(data.map((r) => r.member_id))].sort();
   }
 
   async function lastSynced() {
+    if (MB.db.useRpc) {
+      const rows = await MB.db.rpc('mb_last_synced', { p_source: TABLE });
+      return rows[0] ?? null;
+    }
     const { data, error } = await MB.db.client.from(TABLE)
       .select('member_id, synced_at')
       .order('synced_at', { ascending: false })
@@ -56,10 +62,16 @@ MB.pf = (() => {
 
   // 실제 배당: 가계부 수입 기록 중 카테고리/메모에 '배당'이 들어간 것
   async function fetchDividendIncome(member = null) {
-    let q = MB.db.client.from('transactions').select('*').eq('type', 'income');
-    if (member) q = q.eq('member_id', member);
-    const { data, error } = await q;
-    if (error) throw error;
+    let data;
+    if (MB.db.useRpc) {
+      data = await MB.db.rpc('mb_transactions', { p_member: member, p_type: 'income' });
+    } else {
+      let q = MB.db.client.from('transactions').select('*').eq('type', 'income');
+      if (member) q = q.eq('member_id', member);
+      const res = await q;
+      if (res.error) throw res.error;
+      data = res.data;
+    }
     return data.filter((r) =>
       (r.category_name ?? '').includes('배당') || (r.memo ?? '').includes('배당'));
   }
@@ -234,6 +246,13 @@ MB.pf = (() => {
     const missing = (e) => e?.code === 'PGRST205' || e?.code === '42P01';
 
     async function list(member = null) {
+      if (MB.db.useRpc) {
+        const rows = await MB.db.rpc('mb_tax_accounts', { p_member: member });
+        const holdings = rows.length > 0
+          ? await MB.db.rpc('mb_tax_holdings', { p_account_ids: rows.map((r) => r.id) })
+          : [];
+        return { ready: true, rows, holdings };
+      }
       let q = MB.db.client.from(T).select('*').order('member').order('account_type');
       if (member) q = q.eq('member', member);
       const { data, error } = await q;
@@ -253,28 +272,33 @@ MB.pf = (() => {
     }
 
     async function insertHolding(row) {
+      if (MB.db.useRpc) return MB.db.rpc('mb_tax_add_holding', { p_row: row });
       const { data, error } = await MB.db.client.from(TH).insert(row).select().single();
       if (error) throw error;
       return data;
     }
 
     async function removeHolding(id) {
+      if (MB.db.useRpc) return MB.db.rpc('mb_tax_delete_holding', { p_id: id });
       const { error } = await MB.db.client.from(TH).delete().eq('id', id);
       if (error) throw error;
     }
 
     async function insert(row) {
+      if (MB.db.useRpc) return MB.db.rpc('mb_tax_save_account', { p_id: null, p_row: row });
       const { error } = await MB.db.client.from(T).insert(row);
       if (error) throw error;
     }
 
     async function update(id, row) {
+      if (MB.db.useRpc) return MB.db.rpc('mb_tax_save_account', { p_id: id, p_row: row });
       const { error } = await MB.db.client.from(T)
         .update({ ...row, updated_at: new Date().toISOString() }).eq('id', id);
       if (error) throw error;
     }
 
     async function remove(id) {
+      if (MB.db.useRpc) return MB.db.rpc('mb_tax_delete_account', { p_id: id });
       const { error } = await MB.db.client.from(T).delete().eq('id', id);
       if (error) throw error;
     }

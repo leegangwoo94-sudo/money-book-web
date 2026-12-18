@@ -704,6 +704,13 @@ body {
   margin-top: 6px;
 }
 
+/* 보조 버튼 (동기화 비밀번호 "나중에") */
+.mb-gate-card #mb-later {
+  background: transparent;
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
 .mb-gate-error {
   color: var(--expense);
   font-size: 13px;
